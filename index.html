@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Unique Tours billing</title>
+<meta name="robots" content="noindex">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hind+Madurai:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<header>
+  <div class="in">
+    <a class="logo" href="#bills" aria-label="Bills"><img src="logo.jpg" alt="Unique Tours and Travels" width="96" height="64"></a>
+    <nav aria-label="Main">
+      <a href="#bills">Bills</a><a href="#customers">Customers</a><a href="#rates">Rates</a><a href="#company">Company</a>
+    </nav>
+    <a class="btn hot" href="#new">New bill</a>
+  </div>
+</header>
+<main id="main"><p class="wait">Opening your bills…</p></main>
+<div id="toast" role="status" aria-live="polite"></div>
+<footer id="acct" class="in" hidden>
+  <p class="dim">Signed in as <b id="who"></b></p>
+  <p class="acts"><button id="bk">Download backup</button><button id="im">Import backup</button><button id="pw">Change password</button><button id="out">Sign out</button></p>
+  <form id="p-form" hidden><label for="p-new">New password<input id="p-new" type="password" autocomplete="new-password" minlength="8" required></label><button class="hot">Save password</button></form>
+  <input id="im-f" type="file" accept=".json,application/json" aria-label="Backup file" hidden>
+  <p id="p-msg" role="status"></p>
+</footer>
+<dialog id="login" aria-labelledby="l-h">
+  <img src="logo.jpg" alt="Unique Tours and Travels" width="150">
+  <h1 id="l-h">Billing sign in</h1>
+  <form id="l-form">
+    <label for="l-id">User ID (email)<input id="l-id" type="email" autocomplete="username" required></label>
+    <label for="l-pw">Password<input id="l-pw" type="password" autocomplete="current-password" required></label>
+    <p id="l-msg" class="err" role="status"></p>
+    <button class="hot" id="l-go">Sign in</button>
+  </form>
+</dialog>
+<script src="supabase.js"></script>
+<script src="core.js"></script>
+<script src="cloud.js"></script>
+<script src="app.js"></script>
+<script src="jspdf.umd.min.js" async></script>
+</body>
+</html>
