@@ -248,6 +248,48 @@ async function saveBill(btn, withPdf) {
   if (withPdf) { const b = $('[data-do=pdf]'); if (b) savePdf({ ...rec, id }, b); }
 }
 
+/* ---- reports: money by month, who has paid, what is pending ---- */
+const R = { m: null, c: '', sel: new Set(), d: '' };
+const gotOf = b => b.paid ? Math.min(num(b.paid.amount), b.total) : 0;
+const dueOf = b => { const d = Core.r2(b.total - gotOf(b)); return d < .5 ? 0 : d; };
+const mName = k => `${MON[+k.slice(5) - 1]} ${k.slice(0, 4)}`;
+const tally = L => L.reduce((t, b) => ({ n: t.n + 1, billed: t.billed + b.total, net: t.net + num(b.taxable), got: t.got + b.total - dueOf(b), due: t.due + dueOf(b), open: t.open + (dueOf(b) ? 1 : 0) }), { n: 0, billed: 0, net: 0, got: 0, due: 0, open: 0 });
+const pending = () => S.bills.filter(b => !b.cancelled && dueOf(b) && (!R.m || b.date.startsWith(R.m)) && (!R.c || b.cust === R.c)).sort((a, b) => a.date.localeCompare(b.date) || a.no.localeCompare(b.no));
+function reportsView() {
+  const live = S.bills.filter(b => !b.cancelled), by = {};
+  live.forEach(b => (by[b.date.slice(0, 7)] ||= []).push(b));
+  const ks = Object.keys(by).sort(), now = today().slice(0, 7);
+  if (R.m === null) R.m = by[now] ? now : ks.at(-1) || '';
+  if (!live.length) { main.innerHTML = '<div class="head"><h1>Reports</h1></div><p class="none">Reports appear here once you have saved a bill.</p>'; return; }
+  const L = R.m ? by[R.m] || [] : live, t = tally(L), last = ks.slice(-12), T = Object.fromEntries(ks.map(k => [k, tally(by[k])])), top = Math.max(1, ...last.map(k => T[k].billed));
+  const prev = R.m && ks[ks.indexOf(R.m) - 1], box = (l, v, n, c = '') => `<div><span>${l}</span><b class="${c}">₹${money(v)}</b><small>${n}</small></div>`;
+  const who = {}; L.forEach(b => (who[b.cust] ||= { id: b.cust, name: custAt(b.cust)?.name || b.custName, L: [] }).L.push(b));
+  const W = Object.values(who).map(w => ({ ...w, ...tally(w.L) })).sort((a, b) => b.due - a.due || b.billed - a.billed);
+  if (R.c && !who[R.c]) R.c = '';
+  main.innerHTML = `<div class="head"><h1>Reports</h1><label class="pick" for="r-m">Period<select id="r-m"><option value="">All months</option>${ks.slice().reverse().map(k => `<option value="${k}"${R.m === k ? ' selected' : ''}>${mName(k)}</option>`).join('')}</select></label></div>
+  <div class="kpi">${box('Billed, with GST', t.billed, `${t.n} ${t.n === 1 ? 'bill' : 'bills'}${prev ? `. ${mName(prev)}: Rs. ${money(T[prev].billed)}` : ''}`)}${box('Revenue before GST', t.net, `GST: Rs. ${money(t.billed - t.net)}`)}${box('Received', t.got, `${t.n - t.open} fully paid`, 'paid')}${box('Pending', t.due, `${t.open} ${t.open === 1 ? 'bill' : 'bills'} not fully paid`, t.due ? 'void' : '')}</div>
+  <section class="card"><div class="cap"><h2>Billed each month</h2><p class="key"><i class="got"></i>Received <i></i>Pending</p></div>
+  <div class="months flat">${last.map(k => { const x = T[k], h = x.billed / top * 62; return `<button data-do="rmonth" data-v="${k}" aria-pressed="${R.m === k}" aria-label="${mName(k)}: billed Rs. ${money(x.billed)}, received Rs. ${money(x.got)}"><b>${short(x.billed)}</b><i style="height:${h.toFixed(1)}%"><u style="height:${(x.got / x.billed * 100 || 0).toFixed(1)}%"></u></i><span>${MON[+k.slice(5) - 1]} ${k.slice(2, 4)}</span></button>`; }).join('')}</div></section>
+  <h2 class="grp">Customers, ${R.m ? mName(R.m) : 'all months'}</h2>
+  <div>${W.map(w => `<div class="item pay4"><h3>${esc(w.name)}</h3><span><small>Billed</small>${money(w.billed)}</span><span class="${w.got ? 'paid' : 'dim'}"><small>Received</small>${money(w.got)}</span><span class="${w.due ? 'void' : 'paid'}"><small>Pending</small>${w.due ? money(w.due) : 'All paid'}</span>${w.due ? `<button data-do="rcust" data-v="${esc(w.id)}">See pending</button>` : '<span></span>'}</div>`).join('')}</div>
+  <div id="r-open"></div>`;
+  const g = $('.months.flat'); g.scrollLeft = g.scrollWidth;
+  openHTML();
+}
+function openHTML() {
+  const L = pending(), ids = new Set(L.map(b => b.id)); R.sel.forEach(i => ids.has(i) || R.sel.delete(i));
+  const pick = L.filter(b => R.sel.has(b.id)), days = b => Math.max(0, Core.daysBetween(b.date, today()) - 1);
+  $('#r-open').innerHTML = `<div class="cap grp"><h2>Pending bills${R.c ? ': ' + esc(custAt(R.c)?.name || '') : ''}</h2>${R.c ? '<button class="link" data-do="rcust" data-v="">Show every customer</button>' : ''}</div>`
+    + (L.length ? `<div class="bar"><label class="ck" for="r-all"><input type="checkbox" id="r-all"${pick.length === L.length ? ' checked' : ''}>Select all ${L.length}</label><label class="pick" for="r-d">Received on<input id="r-d" type="date" max="${today()}" value="${esc(R.d || today())}"></label><button class="hot" data-do="rpaid"${pick.length ? '' : ' disabled'}>${pick.length ? `Mark ${pick.length} as paid, Rs. ${money(pick.reduce((s, b) => s + dueOf(b), 0))}` : 'Mark as paid'}</button></div>
+    <div>${L.map(b => `<div class="due"><input type="checkbox" id="r-${esc(b.id)}" data-sel="${esc(b.id)}" aria-label="Select ${esc(b.no)}"${R.sel.has(b.id) ? ' checked' : ''}><a href="#bill-${esc(b.id)}">${esc(b.no)}</a><span class="gu">${esc(b.custName)}<small>${esc(Core.guestOf(b.text) || '')}</small></span><span class="dt">${dmy(b.date)}<small>${days(b)} ${days(b) === 1 ? 'day' : 'days'} ago</small></span><b>${money(dueOf(b))}${b.paid ? `<small>of ${money(b.total)}</small>` : ''}</b></div>`).join('')}</div>` : '<p class="none">Nothing pending here. Every bill is paid.</p>');
+}
+async function markPaid(btn) {
+  const d = $('#r-d').value, L = pending().filter(b => R.sel.has(b.id)); if (!d || d > today()) return toast('Choose the date the money came in.'); if (!L.length) return;
+  btn.disabled = true; let n = 0;
+  for (const b of L) { const paid = { amount: b.total, date: d }; if (!await write(() => db.collection('invoices').doc(b.id).update({ paid }))) break; b.paid = paid; R.sel.delete(b.id); n++; }
+  reportsView(); if (n === L.length) toast(`${n} ${n === 1 ? 'bill' : 'bills'} marked as paid`);
+}
+
 /* ---- customers, rates, company ---- */
 const fi = (k, l, cls = '', attr = '') => `<label class="${cls}" for="m-${k}">${l}<input id="m-${k}" data-m="${k}" value="${esc(form[k])}" ${attr}></label>`;
 function custForm() {
@@ -301,6 +343,7 @@ const DO = {
   ex: v => { E.extras.push({ d: v, q: '', a: '' }); redo(`#f-extras-${E.extras.length - 1}-${v ? 'a' : 'd'}`); }, exrm: (v, b) => { E.extras.splice(+b.dataset.i, 1); redo(); },
   reset: () => { fresh(); editView(); }, stop: () => { const o = E.orig; E = null; draft(); location.hash = 'bill-' + o; }, save: (v, b) => saveBill(b), savepdf: (v, b) => saveBill(b, true),
   fopen: v => { ask = ''; const list = location.hash === '#rates' ? S.rates : S.customers; openForm = v; form = v === 'new' ? (list === S.rates ? { cust: '', vehicle: '', city: '', rep: false, ok: 250 } : { name: '', gstin: '', billTo: '', gst: 5, split: '' }) : clone(list.find(x => x.id === v)); route(); $('.form input,.form select')?.focus(); },
+  rmonth: v => { R.m = R.m === v ? '' : v; R.c = ''; reportsView(); }, rcust: v => { R.c = v; R.sel.clear(); openHTML(); $('#r-open').scrollIntoView({ block: 'start' }); }, rpaid: (v, b) => markPaid(b),
   newcust: () => { forBill = true; location.hash = 'customers'; },
   fclose: () => { closeForm(); if (forBill) { forBill = false; location.hash = 'new'; } else route(); }, fsave: v => saveForm(v),
   fdel: async v => { if (ask !== 'fdel') { ask = 'fdel'; return route(); } const col = v === 'cust' ? 'customers' : 'rates', id = form.id; if (await write(() => db.collection(col).doc(id).delete())) { S[col] = S[col].filter(x => x.id !== id); closeForm(); route(); toast('Deleted'); } },
@@ -310,6 +353,9 @@ document.addEventListener('submit', e => e.preventDefault());
 document.addEventListener('toggle', e => { const m = /^rt-(\d+)$/.exec(e.target.id || ''); if (m && E?.trips[m[1]]) E.trips[m[1]].open = e.target.open; }, true);
 document.addEventListener('input', e => {
   const t = e.target, v = t.type === 'checkbox' ? t.checked : t.value;
+  if (t.id === 'r-m') { R.m = v; R.c = ''; R.sel.clear(); reportsView(); return $('#r-m').focus(); }
+  if (t.id === 'r-d') { R.d = v; return; }
+  if (t.id === 'r-all' || t.dataset.sel) { if (t.dataset.sel) v ? R.sel.add(t.dataset.sel) : R.sel.delete(t.dataset.sel); else pending().forEach(b => v ? R.sel.add(b.id) : R.sel.delete(b.id)); openHTML(); return document.getElementById(t.id)?.focus(); }
   if (t.id === 'q') { F.q = v; listHTML(); } else if (t.id === 'fc') { F.cust = v; listHTML(); } else if (t.id === 'fp') { F.pay = v; listHTML(); }
   else if (t.dataset.m) form[t.dataset.m] = v;
   else if (t.dataset.k && E) {
@@ -335,7 +381,7 @@ function route() {
   if (!S.ready) { main.innerHTML = `<p class="wait">${S.late ? 'Still trying to reach your bills. Check your connection; this page will fill in by itself.' : 'Opening your bills…'}</p>`; return; }
   if (h === 'new') { if (!E) { const d = keep.get('ut-draft'); if (d && d.trips) { E = d; if (!d.orig && d.auto) E.no = Core.nextNo(S.bills, S.co?.prefix || 'INV', E.date || today()); if (!touched() && !d.orig) fresh(); } else fresh(); } editView(); }
   else if (h.startsWith('bill-')) billView(h.slice(5));
-  else if (h === 'customers') customersView(); else if (h === 'rates') ratesView(); else if (h === 'company') companyView(); else billsView();
+  else if (h === 'customers') customersView(); else if (h === 'rates') ratesView(); else if (h === 'company') companyView(); else if (h === 'reports') reportsView(); else billsView();
 }
 /* New data arrived: refresh what is on screen without disturbing anything being typed. */
 function paint() {
