@@ -76,6 +76,7 @@
   $('#im-f').addEventListener('change', async e => {
     const f = e.target.files[0]; e.target.value = ''; if (!f) return;
     let rows; try { const j = JSON.parse(await f.text()); if (j.app !== 'unique-tours-billing') throw 0; rows = j.records.map(({ col, id, data }) => { if (!COLS.includes(col) || !/^[\w-]+$/.test(id) || !data || typeof data !== 'object') throw 0; return { col, id, data }; }); } catch { return note('That is not a backup file from this app.'); }
+    if (!rows.length) return note('That backup file is empty. Choose the file that has your old bills.');
     note('Importing…'); $('#im').disabled = true;
     try {
       let n = 0; writes++;
