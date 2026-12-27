@@ -276,11 +276,19 @@ function reportsView() {
   const g = $('.months.flat'); g.scrollLeft = g.scrollWidth;
   openHTML();
 }
+function remindLink(L) {
+  const co = S.co || {}, show = L.slice(0, 20), sum = L.reduce((t, b) => t + dueOf(b), 0);
+  const bank = [co.holder && `Name: ${co.holder}`, co.bank && `Bank: ${co.bank}`, co.account && `A/C no: ${co.account}`, co.ifsc && `Branch and IFSC: ${co.ifsc}`].filter(Boolean);
+  const msg = ['Hello,', '', `This is a gentle reminder from ${co.name || 'Unique Tours and Travels'} about the ${L.length === 1 ? 'bill' : `${L.length} bills`} below.`, '',
+    ...show.map(b => `${b.no} (${Core.dmyFull(b.date)}): Rs. ${money(dueOf(b))}${b.paid ? ' balance' : ''}`), ...(L.length > show.length ? [`and ${L.length - show.length} more`] : []), '',
+    `Total pending: Rs. ${money(sum)}`, ...(bank.length ? ['', 'Payment details', ...bank] : []), '', 'If you have already paid, please share the payment details so we can update our records. Thank you.'].join('\n');
+  return `https://wa.me/${waNo(custAt(R.c)?.phone) || ''}?text=${encodeURIComponent(msg)}`;
+}
 function openHTML() {
   const L = pending(), ids = new Set(L.map(b => b.id)); R.sel.forEach(i => ids.has(i) || R.sel.delete(i));
   const pick = L.filter(b => R.sel.has(b.id)), days = b => Math.max(0, Core.daysBetween(b.date, today()) - 1);
   $('#r-open').innerHTML = `<div class="cap grp"><h2>Pending bills${R.c ? ': ' + esc(custAt(R.c)?.name || '') : ''}</h2>${R.c ? '<button class="link" data-do="rcust" data-v="">Show every customer</button>' : ''}</div>`
-    + (L.length ? `<div class="bar"><label class="ck" for="r-all"><input type="checkbox" id="r-all"${pick.length === L.length ? ' checked' : ''}>Select all ${L.length}</label><label class="pick" for="r-d">Received on<input id="r-d" type="date" max="${today()}" value="${esc(R.d || today())}"></label><button class="hot" data-do="rpaid"${pick.length ? '' : ' disabled'}>${pick.length ? `Mark ${pick.length} as paid, Rs. ${money(pick.reduce((s, b) => s + dueOf(b), 0))}` : 'Mark as paid'}</button></div>
+    + (L.length ? `<div class="bar"><label class="ck" for="r-all"><input type="checkbox" id="r-all"${pick.length === L.length ? ' checked' : ''}>Select all ${L.length}</label><label class="pick" for="r-d">Received on<input id="r-d" type="date" max="${today()}" value="${esc(R.d || today())}"></label>${R.c ? `<a class="btn" id="r-wa" href="${esc(remindLink(pick.length ? pick : L))}" target="_blank" rel="noopener">Remind on WhatsApp${pick.length ? ` (${pick.length})` : ''}</a>` : ''}<button class="hot" data-do="rpaid"${pick.length ? '' : ' disabled'}>${pick.length ? `Mark ${pick.length} as paid, Rs. ${money(pick.reduce((s, b) => s + dueOf(b), 0))}` : 'Mark as paid'}</button></div>${R.c ? `<p class="dim" style="font-size:15px;margin:0 4px 14px">The reminder lists ${pick.length ? 'the bills you ticked' : 'every bill shown here'}. Mark the paid ones first.${waNo(custAt(R.c)?.phone) ? '' : ' No WhatsApp number is saved for this customer, so you will pick the contact in WhatsApp.'}</p>` : ''}
     <div>${L.map(b => `<div class="due"><input type="checkbox" id="r-${esc(b.id)}" data-sel="${esc(b.id)}" aria-label="Select ${esc(b.no)}"${R.sel.has(b.id) ? ' checked' : ''}><a href="#bill-${esc(b.id)}">${esc(b.no)}</a><span class="gu">${esc(b.custName)}<small>${esc(Core.guestOf(b.text) || '')}</small></span><span class="dt">${dmy(b.date)}<small>${days(b)} ${days(b) === 1 ? 'day' : 'days'} ago</small></span><b>${money(dueOf(b))}${b.paid ? `<small>of ${money(b.total)}</small>` : ''}</b></div>`).join('')}</div>` : '<p class="none">Nothing pending here. Every bill is paid.</p>');
 }
 async function markPaid(btn) {
