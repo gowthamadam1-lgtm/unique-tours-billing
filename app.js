@@ -11,6 +11,7 @@ let db = null, downloads = null;
 let F = { q: '', cust: '', pay: '', month: '' };   // register filters
 let E = null;                                      // bill being written
 let ask = '', openForm = '', form = null, payOpen = false;
+let forBill = false;                               // adding a customer from the bill being written
 
 let tt; const toast = m => { const t = $('#toast'); t.textContent = m; t.classList.add('on'); clearTimeout(tt); tt = setTimeout(() => t.classList.remove('on'), 4200); };
 const keep = { get: k => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } }, set: (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, JSON.stringify(v)); } catch {} } };
@@ -194,7 +195,7 @@ function editView() {
   const guests = [...new Set(S.bills.map(b => Core.guestOf(b.text)))].filter(g => g && g.length < 60).sort();
   main.innerHTML = `<div class="head"><h1>${E.orig ? 'Edit ' + esc(E.no) : 'New bill'}</h1><div class="acts">${E.orig ? `<button data-do="stop">Discard changes</button>` : `<button data-do="reset">Start over</button>`}</div></div>
   <div class="two"><form id="ed" autocomplete="off">
-  <fieldset><legend>Bill</legend><div class="g">${sel('cust', 'Customer', pickC, 'w6')}${inp('no', 'Bill no', 'w3')}${inp('date', 'Bill date', 'w3', 'type="date"')}</div>
+  <fieldset><legend>Bill</legend><div class="g">${sel('cust', 'Customer', pickC, 'w4')}<button type="button" class="s6" data-do="newcust" style="align-self:end">New customer</button>${inp('no', 'Bill no', 'w3')}${inp('date', 'Bill date', 'w3', 'type="date"')}</div>
   <details id="d-buyer"><summary>Buyer address, heading and reference numbers</summary><div class="g"><label class="w6" for="f-billTo">Buyer (Bill To)<textarea id="f-billTo" data-k="billTo" rows="6">${esc(E.billTo)}</textarea></label>
   ${sel('heading', 'Heading', [['TAX INVOICE', 'TAX INVOICE'], ['INVOICE', 'INVOICE']], 'w3')}${inp('title', 'Package title', 'w3')}
   ${[['dn', 'Delivery note'], ['ref', 'Reference no and date'], ['oref', 'Other references'], ['bo', 'Buyer’s order no'], ['bod', 'Order dated'], ['dd', 'Dispatch doc no'], ['dnd', 'Delivery note date'], ['dt', 'Dispatch through'], ['dest', 'Destination']].map(([k, n]) => inp('refs.' + k, n, 'w3')).join('')}</div></details></fieldset>
@@ -254,7 +255,7 @@ function custForm() {
   <label class="w3" for="m-gst">Usual GST rate<select id="m-gst" data-m="gst">${['5', '18', '12', '0'].map(v => `<option value="${v}"${String(form.gst) === v ? ' selected' : ''}>${v === '0' ? 'No GST' : v + '%'}</option>`).join('')}</select></label>
   <label class="w3" for="m-split">Show GST as<select id="m-split" data-m="split">${[['', 'One GST row'], ['cs', 'CGST + SGST'], ['i', 'IGST']].map(([v, n]) => `<option value="${v}"${form.split === v ? ' selected' : ''}>${n}</option>`).join('')}</select></label></div>${formActs('cust')}</div>`;
 }
-const formActs = k => `<p class="acts" style="margin-top:14px"><button class="hot" data-do="fsave" data-v="${k}">Save</button><button data-do="fclose">Cancel</button>${openForm !== 'new' && k !== 'co' ? `<button class="link bad" data-do="fdel" data-v="${k}">${ask === 'fdel' ? 'Yes, delete' : 'Delete'}</button>` : ''}</p>`;
+const formActs = k => `<p class="acts" style="margin-top:14px"><button class="hot" data-do="fsave" data-v="${k}">Save</button><button data-do="fclose">${forBill ? 'Back to the bill' : 'Cancel'}</button>${openForm !== 'new' && k !== 'co' ? `<button class="link bad" data-do="fdel" data-v="${k}">${ask === 'fdel' ? 'Yes, delete' : 'Delete'}</button>` : ''}</p>`;
 function customersView() {
   const n = {}; S.bills.forEach(b => { const x = n[b.cust] ||= { c: 0, t: 0 }; if (!b.cancelled) { x.c++; x.t += b.total; } });
   main.innerHTML = `<div class="head"><h1>Customers</h1><button data-do="fopen" data-v="new">Add a customer</button></div>${openForm === 'new' ? custForm() : ''}` + S.customers.slice().sort((a, b) => (n[b.id]?.t || 0) - (n[a.id]?.t || 0)).map(c => openForm === c.id ? custForm() : `<div class="item"><h3>${esc(c.name)}</h3><span class="${c.gstin && !Core.gstinOk(c.gstin) ? 'err' : 'dim'}">${c.gstin ? esc(c.gstin) + (Core.gstinOk(c.gstin) ? '' : '<br>Check this GSTIN') : 'No GSTIN'}</span><span class="amt"><b>Rs. ${money(n[c.id]?.t || 0)}</b><br><button class="link" data-do="tobills" data-v="${esc(c.id)}">${n[c.id]?.c || 0} ${n[c.id]?.c === 1 ? 'bill' : 'bills'}</button></span><button data-do="fopen" data-v="${esc(c.id)}">Edit</button></div>`).join('') + (S.customers.length ? '' : '<p class="none">No customers yet.</p>');
@@ -279,7 +280,7 @@ async function saveForm(kind) {
   else { if (!f.vehicle?.trim()) return toast('Give the vehicle a name.'); for (const k of ['bh', 'bk', 'br', 'xh', 'xk', 'tr', 'od', 'ok']) f[k] = num(f[k]) || null; f.city = f.city || ''; }
   const col = kind === 'cust' ? 'customers' : 'rates', list = S[col];
   let nid = id; if (!nid) { const b = slug(kind === 'cust' ? f.name : `${f.cust || 'any'}-${f.vehicle}-${f.city}`); nid = b; for (let i = 2; list.some(x => x.id === nid); i++) nid = `${b}-${i}`; }
-  if (await write(() => db.collection(col).doc(nid).set(f))) { const o = list.find(x => x.id === nid); o ? Object.assign(o, f) : list.push({ ...f, id: nid }); closeForm(); route(); toast('Saved'); }
+  if (await write(() => db.collection(col).doc(nid).set(f))) { const o = list.find(x => x.id === nid); o ? Object.assign(o, f) : list.push({ ...f, id: nid }); closeForm(); if (forBill && E) { forBill = false; setCust(nid); draft(); location.hash = 'new'; toast(`${f.name.trim()} added to this bill`); } else { route(); toast('Saved'); } }
 }
 const closeForm = () => { openForm = ''; form = null; ask = ''; };
 
@@ -300,7 +301,8 @@ const DO = {
   ex: v => { E.extras.push({ d: v, q: '', a: '' }); redo(`#f-extras-${E.extras.length - 1}-${v ? 'a' : 'd'}`); }, exrm: (v, b) => { E.extras.splice(+b.dataset.i, 1); redo(); },
   reset: () => { fresh(); editView(); }, stop: () => { const o = E.orig; E = null; draft(); location.hash = 'bill-' + o; }, save: (v, b) => saveBill(b), savepdf: (v, b) => saveBill(b, true),
   fopen: v => { ask = ''; const list = location.hash === '#rates' ? S.rates : S.customers; openForm = v; form = v === 'new' ? (list === S.rates ? { cust: '', vehicle: '', city: '', rep: false, ok: 250 } : { name: '', gstin: '', billTo: '', gst: 5, split: '' }) : clone(list.find(x => x.id === v)); route(); $('.form input,.form select')?.focus(); },
-  fclose: () => { closeForm(); route(); }, fsave: v => saveForm(v),
+  newcust: () => { forBill = true; location.hash = 'customers'; },
+  fclose: () => { closeForm(); if (forBill) { forBill = false; location.hash = 'new'; } else route(); }, fsave: v => saveForm(v),
   fdel: async v => { if (ask !== 'fdel') { ask = 'fdel'; return route(); } const col = v === 'cust' ? 'customers' : 'rates', id = form.id; if (await write(() => db.collection(col).doc(id).delete())) { S[col] = S[col].filter(x => x.id !== id); closeForm(); route(); toast('Deleted'); } },
 };
 document.addEventListener('click', e => { const b = e.target.closest('[data-do]'); if (!b) { if (e.target.closest('header .hot') && location.hash === '#new' && E?.orig) { fresh(); route(); } return; } e.preventDefault(); DO[b.dataset.do]?.(b.dataset.v, b); });
@@ -328,7 +330,7 @@ let was = '';
 function route() {
   const h = location.hash.slice(1) || 'bills', top = h.startsWith('bill-') || h === 'new' ? 'bills' : h;
   document.querySelectorAll('nav a').forEach(a => a.hash === '#' + top && h !== 'new' ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
-  if (h !== was) { if (was) { ask = ''; payOpen = false; closeForm(); } scrollTo(0, 0); was = h; }
+  if (h !== was) { if (was) { ask = ''; payOpen = false; closeForm(); } scrollTo(0, 0); was = h; if (forBill && h === 'customers') { openForm = 'new'; form = { name: '', gstin: '', billTo: '', gst: 5, split: '' }; } else forBill = false; }
   if (S.dead) { main.innerHTML = `<h1>Bills can’t be opened here</h1><p class="none">${S.dead}</p>`; return; }
   if (!S.ready) { main.innerHTML = `<p class="wait">${S.late ? 'Still trying to reach your bills. Check your connection; this page will fill in by itself.' : 'Opening your bills…'}</p>`; return; }
   if (h === 'new') { if (!E) { const d = keep.get('ut-draft'); if (d && d.trips) { E = d; if (!d.orig && d.auto) E.no = Core.nextNo(S.bills, S.co?.prefix || 'INV', E.date || today()); if (!touched() && !d.orig) fresh(); } else fresh(); } editView(); }
