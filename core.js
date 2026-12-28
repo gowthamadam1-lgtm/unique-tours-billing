@@ -253,12 +253,15 @@ const Core = (() => {
     /* totals block */
     const g = num(b.gst), tax = b.split === 'cs' ? [[`CGST ${g / 2}%`, b.tax / 2], [`SGST ${g / 2}%`, b.tax / 2]] : [[g ? `${b.split === 'i' ? 'IGST' : 'GST'} ${g}%` : 'GST', b.tax]];
     const wl = wrap([[words(b.total), 'i']], XC - X0 - 4, 10, meas).map(r => r.map(q => q[0]).join(''));
-    const wh = Math.max(8, wl.length * lh(10) + 3), FOOT = tax.length * 6.6 + 7 + 5.8 + wh + 5 * 5.4 + 19;
+    const bk = co.qr ? 6.6 : 5.4;   // bank rows are taller when the payment QR sits beside them
+    const wh = Math.max(8, wl.length * lh(10) + 3); let sg = 19, FOOT = tax.length * 6.6 + 7 + 5.8 + wh + 5 * bk + sg;
 
     /* particulars */
     const src = String(b.text || '').replace(/\s+$/, '').split('\n').filter((l, i, a) => l.trim() || (i && a[i - 1].trim()));
     const flow = size => { let seen = false; return src.flatMap(l => { if (!l.trim()) return [{ h: lh(size) * .55, r: [] }]; const w = wrap(runs(l, !seen), XC - X0 - 3, size, meas).map(r => ({ h: lh(size), r })); seen = true; return w; }); };
     const height = a => a.reduce((s, l) => s + l.h, 0) + 4;
+    /* a full one-page bill gives up signature space for the QR rather than spill onto page 2 */
+    const over = height(flow(8)) - (BOT - FOOT - y); if (co.qr && over > 0 && over <= 6) { sg -= 6; FOOT -= 6; }
     let size = 10.5, rows = flow(size);
     while (size > 8 && height(rows) > BOT - FOOT - y) rows = flow(size -= .5);
     if (height(rows) > BOT - FOOT - y) rows = flow(size = 9);
@@ -293,12 +296,17 @@ const Core = (() => {
     text(X0 + 1.3, y + 4.1, 'Amount Chargeable (in words)', 'b', 9.5); text((XC + X1) / 2, y + 4.1, 'E & O.E', 'b', 9.5, 'c'); y += 5.8; line(X0, y, X1, y);
     wl.forEach((s, i) => text((X0 + XC) / 2, y + (wh - wl.length * lh(10)) / 2 + 3.3 + i * lh(10), s, 'i', 10, 'c'));
     text((XC + X1) / 2, y + wh / 2 + 1.3, 'Company Bank Details', 'b', 10, 'c'); y += wh; line(X0, y, X1, y);
-    [["A/C Holder's Name", co.holder], ['Bank Name', co.bank], ['A/C No', co.account], ['Bank & IFSC Code', co.ifsc], ['Swift Code', co.swift]].forEach(([l, v]) => {
-      text(XC - 1.5, y + 3.9, l, 'b', 9.5, 'r'); text((XC + X1) / 2, y + 3.9, v, 'n', 9.5, 'c'); y += 5.4; line(X0, y, X1, y);
+    if (co.qr) {
+      ops.push({ t: 'q', x: (X0 + XL) / 2 - 13.25, y: y + 1.7, w: 26.5, h: 26.5 });
+      text((X0 + XL) / 2, y + 32, 'Scan & Pay (UPI)', 'b', 8, 'c'); line(XL, y, XL, y + 5 * bk);
+    }
+    [["A/C Holder's Name", co.holder], ['Bank Name', co.bank], ['A/C No', co.account], ['Bank & IFSC Code', co.ifsc], ['Swift Code', co.swift]].forEach(([l, v], i) => {
+      const ty = y + bk / 2 + 1.2;
+      text(XC - 1.5, ty, l, 'b', 9.5, 'r'); text((XC + X1) / 2, ty, v, 'n', 9.5, 'c'); y += bk; line(co.qr && i < 4 ? XL : X0, y, X1, y);
     });
-    text((X0 + XL) / 2, y + 10.5, 'Company PAN', 'b', 10, 'c'); text((XL + XC) / 2, y + 10.5, co.pan, 'b', 10, 'c');
-    text((XC + X1) / 2, y + 4.3, `For ${co.signFor || co.name}`, 'b', 9.5, 'c'); text((XC + X1) / 2, y + 17, 'Authorised Signatory', 'n', 8.5, 'c');
-    line(XL, y, XL, y + 19); y += 19; line(X0, y, X1, y);
+    text((X0 + XL) / 2, y + sg / 2 + 1, 'Company PAN', 'b', 10, 'c'); text((XL + XC) / 2, y + sg / 2 + 1, co.pan, 'b', 10, 'c');
+    text((XC + X1) / 2, y + 4.3, `For ${co.signFor || co.name}`, 'b', 9.5, 'c'); text((XC + X1) / 2, y + sg - 2, 'Authorised Signatory', 'n', 8.5, 'c');
+    line(XL, y, XL, y + sg); y += sg; line(X0, y, X1, y);
     line(X0, f.start, X0, y); line(X1, f.start, X1, y); line(XC, f.cols, XC, y);
     return pages;
   }

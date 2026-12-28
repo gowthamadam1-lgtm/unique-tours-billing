@@ -40,6 +40,7 @@ function svg(b) {
   return Core.layout(b, S.co || {}, meas).map((ops, i, a) => `<svg viewBox="0 0 210 297" role="img" aria-label="${esc(b.no)}, page ${i + 1} of ${a.length}">${ops.map(o =>
     o.t === 'l' ? `<path d="M${f(o.x1)} ${f(o.y1)}L${f(o.x2)} ${f(o.y2)}" stroke="#111" stroke-width=".3" stroke-linecap="square"/>`
     : o.t === 'i' ? `<image href="logo.jpg" x="${f(o.x)}" y="${f(o.y)}" width="${o.w}" height="${o.h}"/>`
+    : o.t === 'q' ? `<image href="${esc(S.co.qr)}" x="${f(o.x)}" y="${f(o.y)}" width="${o.w}" height="${o.h}"/>`
     : `<text x="${f(o.x)}" y="${f(o.y)}" font-size="${f(o.size * Core.PT)}" fill="${o.c}"${o.al === 'c' ? ' text-anchor="middle"' : o.al === 'r' ? ' text-anchor="end"' : ''}${'bz'.includes(o.st) ? ' font-weight="700"' : ''}${'iz'.includes(o.st) ? ' font-style="italic"' : ''}>${esc(o.s)}</text>`).join('')}</svg>`).join('');
 }
 const b64 = async u => { const r = await fetch(u); if (!r.ok) throw new Error(u); const a = new Uint8Array(await r.arrayBuffer()); let s = ''; for (let i = 0; i < a.length; i += 8192) s += String.fromCharCode(...a.subarray(i, i + 8192)); return btoa(s); };
@@ -57,6 +58,7 @@ async function pdf(b) {
     for (const o of ops) {
       if (o.t === 'l') d.line(o.x1, o.y1, o.x2, o.y2);
       else if (o.t === 'i') d.addImage('data:image/jpeg;base64,' + p[4], 'JPEG', o.x, o.y, o.w, o.h, 'logo');
+      else if (o.t === 'q') d.addImage(S.co.qr, 'PNG', o.x, o.y, o.w, o.h, 'qr');
       else { d.setFont('Caladea', ST[o.st]); d.setFontSize(o.size); d.setTextColor(o.c); d.text(o.s, o.x, o.y, { align: { l: 'left', c: 'center', r: 'right' }[o.al] }); }
     }
   });
